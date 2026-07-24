@@ -2,3 +2,8 @@ __pycache__/
 *.py[cod]
 .venv/
 artifacts/*.pt
+artifacts/real_benchmark_smoke/
+artifacts/real_benchmark/samples/
+external_data/
+external_weights/
+reference_didfuse/
