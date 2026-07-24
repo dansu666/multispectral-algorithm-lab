@@ -4,6 +4,7 @@ __pycache__/
 artifacts/*.pt
 artifacts/real_benchmark_smoke/
 artifacts/real_benchmark/samples/
+artifacts/real_benchmark/per_image_metrics.csv
 external_data/
 external_weights/
 reference_didfuse/
