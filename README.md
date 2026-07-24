@@ -1,79 +1,114 @@
 # Multispectral Algorithm Lab
 
-一个面向多光谱视觉算法岗位的、可复现的 RGB-热红外双模态分类实验台。项目重点不是堆叠网络，而是展示完整的算法研发闭环：问题拆解、基线复现、消融试验、指标分析与推理交付。
+面向红外/可见光成像算法岗位的真实数据实验项目：复现 IJCAI 2020 **DIDFuse** 的推理结构，在 40 对真实 FLIR 红外—可见光图像上比较像素级基线和三种深度特征融合策略，并对低照度与传感器噪声进行压力测试。
 
-## 项目亮点
+项目关注的是可审计的算法研究闭环，而不是只展示一张“看起来不错”的融合图：
 
-- 实现 `RGB-only`、`Thermal-only` 与 `Gated Fusion` 三条可比较基线。
-- 使用确定性合成器生成配对 RGB/热红外缺陷图像，无需下载数据即可复现实验。
-- 统一训练、验证、混淆矩阵、参数量和 CPU 推理延迟评测。
-- 导出 TorchScript，自动检查原模型与部署模型的数值一致性。
-- 代码包含数据契约检查和单元测试，可替换为真实配对图像数据。
+- 论文结构复现与公开权重兼容性验证；
+- `pixel-average`、`pixel-max`、`sum`、`average`、局部 L1 活跃度共五类对照；
+- 熵、空间频率、平均梯度、互信息和边缘相关性五项无参考指标；
+- 可见光低照与红外高斯噪声两类退化试验；
+- 逐图 CSV、汇总 JSON、CPU 中位数/P95 延迟及 4 项代码测试；
+- 记录失败消融，明确“锐度升高不等于信息保真度提高”。
 
-> 合成数据仅用于验证代码与实验方法，不代表真实工业数据效果。简历和面试中应明确这一边界。
+> 本项目不再使用最初的合成分类结果作为结论。旧代码仅为 Git 历史中的原型，当前主实验全部基于真实红外—可见光图像。
 
-## 快速开始
-
-环境要求：Python 3.9+、PyTorch 1.13+、NumPy。
-
-```bash
-python scripts/run_experiment.py --epochs 12 --samples 480 --output artifacts
-python -m unittest discover -s tests -v
-```
-
-运行后会生成：
+## 实验结构
 
 ```text
-artifacts/
-  experiment_summary.json
-  gated_fusion.pt
+infrared ─┐                         ┌─ sum
+          ├─ shared encoder ───────┼─ average ─── decoder ── fused image
+visible ──┘  background/detail     └─ local-L1
+
+pixel baselines: average / max
+stress tests: clean / visible low-light / infrared noise
 ```
 
-`experiment_summary.json` 记录每个基线的 accuracy、macro-F1、混淆矩阵、参数量，以及 TorchScript 的延迟与一致性检查结果。
+DIDFuse 编码器将输入分解为浅层、共享、背景和细节特征，解码器从融合后的多尺度特征重建灰度图。`local-L1` 根据局部特征绝对值生成空间自适应权重。另加入高频补偿失败消融，用于验证单纯提高梯度指标是否会破坏源图边缘一致性。
 
 ## 已验证结果
 
-固定随机种子 42，480 个合成样本，训练/验证为 360/120，训练 12 轮：
+运行环境：Python 3.9、PyTorch 1.13 CPU，随机种子 42；FLIR 测试集 40 对真实配对图像。下表为干净条件均值：
 
-| 模型 | Accuracy | Macro-F1 | 参数量 |
-| --- | ---: | ---: | ---: |
-| RGB-only | 0.658 | 0.557 | 3,923 |
-| Thermal-only | 0.650 | 0.546 | 3,707 |
-| Gated Fusion | 1.000 | 1.000 | 9,237 |
+| 方法 | 熵 EN | 空间频率 SF | 平均梯度 AG | 互信息和 MI | 边缘相关性 | CPU 中位延迟 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pixel Average | 6.7915 | 0.03319 | 0.01850 | 2.4100 | **0.7011** | 0.15 ms |
+| Pixel Max | 7.0025 | 0.04710 | 0.02363 | **5.1545** | 0.6455 | 0.12 ms |
+| DIDFuse Average | 6.7919 | 0.03662 | 0.02031 | 2.4595 | 0.6721 | 800.52 ms |
+| DIDFuse Local-L1 | 6.8678 | 0.03681 | 0.02057 | 2.4174 | 0.6726 | 1303.11 ms |
+| DIDFuse Sum | **7.3497** | **0.05593** | **0.03071** | 2.4860 | 0.6417 | 777.63 ms |
 
-TorchScript batch-1 CPU 延迟约 0.47 ms，文件约 0.042 MB，与 eager 输出最大绝对误差约 `1.9e-6`。这些数字用于验证合成任务中的实现和实验闭环，不应外推为真实工业性能。
+完整 40 对 × 3 条件 × 6 方法结果见：
 
-## 方法
+- [`artifacts/real_benchmark/benchmark_summary.json`](artifacts/real_benchmark/benchmark_summary.json)
+- [`artifacts/real_benchmark/per_image_metrics.csv`](artifacts/real_benchmark/per_image_metrics.csv)
+- [`RESULTS.md`](RESULTS.md)
 
-合成任务包含三类状态：正常、表面可见缺陷、热异常。RGB 模态更容易识别表面纹理，热红外模态更容易识别局部温升，因此单模态存在互补盲区。
+### 主要结论
 
-`GatedFusionNet` 使用两个轻量特征编码器分别提取 RGB 与热红外特征，再根据样本自适应生成模态权重：
+1. `DIDFuse Sum` 相比 Pixel Average 将干净场景的熵、空间频率和平均梯度分别提高约 **8.2% / 68.5% / 66.0%**，但边缘相关性下降约 **8.5%**，说明更丰富、更锐利不等于更忠实。
+2. Pixel Max 的互信息最高，但在红外噪声条件下边缘相关性从 0.6455 降至 0.4531；最大值规则会把强噪声一并保留下来。
+3. DIDFuse Average 在可见光低照下的边缘相关性由 0.6721 降至 0.6137，下降约 **8.7%**；它比 Sum 的边缘保持更稳定，但没有在所有指标上超过简单基线。
+4. 高频补偿使平均梯度显著上升，却同时降低互信息与边缘相关性，因此被判定为失败方案并保留为消融证据。
+
+这些指标都是**无参考诊断指标**，不能解释为检测准确率或真实产品效果。后续若用于下游目标检测，还需要 mAP、漏检率和不同光照分组指标。
+
+## 数据和权重
+
+实验使用 DIDFuse 官方仓库提供的 FLIR 示例数据与论文权重，引用：
+
+> Z. Zhao et al., “DIDFuse: Deep Image Decomposition for Infrared and Visible Image Fusion,” IJCAI 2020.
+
+上游仓库：<https://github.com/Zhaozixiang1228/IVIF-DIDFuse>
+
+上游仓库未提供明确的代码许可证文件，因此本仓库**不复制或重新分发**其代码、图像和权重，只提供独立实验框架、兼容加载器和派生数值结果。请从上游获取资源并遵守其条款。
+
+建议目录：
 
 ```text
-z_rgb = E_rgb(x_rgb), z_t = E_t(x_t)
-[w_rgb, w_t] = softmax(G([z_rgb, z_t]))
-z = concat(w_rgb * z_rgb, w_t * z_t)
+reference_didfuse/
+  Datasets/Test_data_FLIR/
+    IR1.jpg ... IR40.jpg
+    VIS1.jpg ... VIS40.jpg
+  Models/
+    Encoder_weight_IJCAI.pkl
+    Decoder_weight_IJCAI.pkl
 ```
 
-该结构可直接用于“为什么做融合、怎样验证融合有效、门控权重如何解释”的面试讨论。
+## 复现
 
-## 接入真实数据
+```bash
+pip install -r requirements.txt
 
-真实数据应组织为严格配对的 RGB/热红外样本，并在送入模型前完成：
+python scripts/run_real_benchmark.py \
+  --data-root ../reference_didfuse/Datasets/Test_data_FLIR \
+  --encoder-weights ../reference_didfuse/Models/Encoder_weight_IJCAI.pkl \
+  --decoder-weights ../reference_didfuse/Models/Decoder_weight_IJCAI.pkl \
+  --output-dir artifacts/real_benchmark
+```
 
-1. 时间同步与样本 ID 对齐；
-2. 相机标定、空间配准和视场裁切；
-3. 温度归一化与坏点处理；
-4. 按设备或采集批次划分训练/验证集，避免数据泄漏；
-5. 分别报告总体指标、各类别召回率、置信区间和推理延迟。
+运行测试：
 
-## 面试可继续扩展
+```bash
+python -m unittest discover -s tests -v
+```
 
-- 加入 early fusion、late fusion 与 cross-attention 的统一消融。
-- 在公开的 KAIST 或 FLIR 配对数据上改造成检测任务。
-- 增加 ONNX Runtime / TensorRT FP16 benchmark。
-- 对缺失模态、错位、噪声和温漂进行鲁棒性压力测试。
+## 与岗位职责的对应关系
 
-## 许可
+- **模型复现**：依据论文重建编码器/解码器并兼容公开 checkpoint；
+- **算法选型**：统一比较传统像素融合和三种特征融合策略；
+- **试验方案**：固定配对规则、随机种子、指标和退化强度；
+- **数据分析**：输出逐图记录，解释互信息、锐度与边缘保持间的冲突；
+- **问题排查与迭代**：验证并否定不可靠的高频补偿方案；
+- **推理评测**：报告 CPU 中位数和 P95，但不把部署评测作为项目主体。
 
-MIT
+## 仍需继续的工作
+
+- 在 TNO/MSRS 等独立数据集验证结论是否跨域成立；
+- 加入图像配准误差、条纹噪声和模态缺失试验；
+- 接入下游行人检测或语义分割，用任务指标评价融合价值；
+- 在 CUDA/ONNX Runtime 环境评估吞吐量，避免把 CPU 单图延迟外推到产品端。
+
+## License
+
+本仓库自行编写的代码采用 MIT License；外部论文权重与数据遵循各自上游条款。
