@@ -41,7 +41,7 @@ DIDFuse 编码器将输入分解为浅层、共享、背景和细节特征，解
 完整 40 对 × 3 条件 × 6 方法结果见：
 
 - [`artifacts/real_benchmark/benchmark_summary.json`](artifacts/real_benchmark/benchmark_summary.json)
-- [`artifacts/real_benchmark/per_image_metrics.csv`](artifacts/real_benchmark/per_image_metrics.csv)
+- `artifacts/real_benchmark/per_image_metrics.csv`（运行时生成，默认不提交）
 - [`RESULTS.md`](RESULTS.md)
 
 ### 主要结论
