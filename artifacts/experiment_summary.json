@@ -1,0 +1,108 @@
+{
+  "experiment": {
+    "seed": 42,
+    "samples": 480,
+    "epochs": 12,
+    "split": {
+      "train": 360,
+      "validation": 120
+    },
+    "label_order": [
+      "normal",
+      "visible_defect",
+      "thermal_anomaly"
+    ],
+    "data_scope": "deterministic synthetic verification data"
+  },
+  "models": {
+    "rgb_only": {
+      "accuracy": 0.6583333333333333,
+      "macro_f1": 0.5573333333333333,
+      "per_class_recall": [
+        1.0,
+        1.0,
+        0.0
+      ],
+      "confusion_matrix": [
+        [
+          42,
+          0,
+          0
+        ],
+        [
+          0,
+          37,
+          0
+        ],
+        [
+          41,
+          0,
+          0
+        ]
+      ],
+      "parameters": 3923,
+      "final_train_loss": 0.33360990815692476
+    },
+    "thermal_only": {
+      "accuracy": 0.65,
+      "macro_f1": 0.5459770114942528,
+      "per_class_recall": [
+        0.0,
+        1.0,
+        1.0
+      ],
+      "confusion_matrix": [
+        [
+          0,
+          42,
+          0
+        ],
+        [
+          0,
+          37,
+          0
+        ],
+        [
+          0,
+          0,
+          41
+        ]
+      ],
+      "parameters": 3707,
+      "final_train_loss": 0.34572041034698486
+    },
+    "gated_fusion": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "per_class_recall": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "confusion_matrix": [
+        [
+          42,
+          0,
+          0
+        ],
+        [
+          0,
+          37,
+          0
+        ],
+        [
+          0,
+          0,
+          41
+        ]
+      ],
+      "parameters": 9237,
+      "final_train_loss": 0.001465739713360866
+    }
+  },
+  "deployment": {
+    "torchscript_latency_ms_batch1": 0.4668125000000097,
+    "torchscript_size_mb": 0.042037010192871094,
+    "max_abs_error": 1.9073486328125e-06
+  }
+}
